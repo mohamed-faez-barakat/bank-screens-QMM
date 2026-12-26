@@ -2,6 +2,17 @@
 
 QMM is a JavaFX desktop banking-system interface connected to a MySQL-compatible database. The application source and NetBeans project are located under:
 
+## Portfolio highlights
+
+- Desktop application development with JavaFX and event-driven UI.
+- Relational database integration using JDBC and MySQL-compatible SQL.
+- The source includes user registration, login, deposit, withdrawal, transfers, transaction history, feedback and administration screens.
+- [Database schema](qmmdb.sql) and [application source](QMM%2BDB/QMM%2BDB/QMM/QMM/src/qmm/) are available for review.
+
+## Development and testing checklist
+
+Use a disposable local database and fictional users only. Verify registration/login, invalid authentication, transaction balances, withdrawal limits, transfer consistency and feedback submission. Never use production credentials or real bank account information.
+
 `QMM+DB/QMM+DB/QMM/QMM/`
 
 ## Technology
@@ -38,12 +49,12 @@ You can also import `qmmdb.sql` through phpMyAdmin.
 2. Install MySQL or MariaDB and import `qmmdb.sql`.
 3. Open the folder `QMM+DB/QMM+DB/QMM/QMM/` as an existing NetBeans project.
 4. Add MySQL Connector/J to the project's `lib/` folder and ensure it is available on the project classpath.
-5. Review the database connection settings in the Java source before running. The checked-in source currently uses a local MySQL connection at `localhost:3306/qmmdb` with the local `root` account; change it to match your own development environment. Do not commit real database passwords.
+5. Configure a dedicated, least-privilege database account for the local demo before running. Keep credentials outside source control.
 6. Build and run the project from NetBeans.
 
 ## Important security note
 
-This repository is intended as a portfolio/demo project. Do not use it with real banking or personal data. The current application source contains direct SQL password comparisons and should be upgraded to use salted password hashing and parameterized database configuration before any real-world use.
+This repository is intended as a portfolio/demo project. Do not use it with real banking or personal data. The application is not production-ready; authentication, database access and transaction integrity require a dedicated security review before any real-world use.
 
 ## Repository layout
 
