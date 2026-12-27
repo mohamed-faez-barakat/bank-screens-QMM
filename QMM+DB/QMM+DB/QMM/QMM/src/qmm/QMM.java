@@ -245,21 +245,19 @@ String country = cmbCountry.getSelectionModel().getSelectedItem().toString();
     }
 
     try {
-        Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
-        PreparedStatement st = conn.prepareStatement("SELECT * FROM users WHERE username = ? AND password = ? AND country = ?");
+        Connection conn = Database.open();
+        PreparedStatement st = conn.prepareStatement("SELECT * FROM users WHERE username = ? AND country = ?");
         st.setString(1, username);
-        st.setString(2, password);
-        st.setString(3, country);
+        st.setString(2, country);
         ResultSet rs = st.executeQuery();
 
-        if (rs.next()) {
+        if (rs.next() && PasswordSecurity.verifyAndUpgrade(conn, rs.getInt("id"), password, rs.getString("password"))) {
             loggedInUser = new User(
         rs.getInt("id"),
         rs.getString("first_name"),
         rs.getString("last_name"),
         rs.getString("email"),
-        rs.getString("username"),
-        rs.getString("password"),
+        rs.getString("username"),        "",
         rs.getString("country"),
         rs.getString("role"),
         rs.getDouble("balance"),
@@ -281,7 +279,7 @@ PreparedStatement update = conn.prepareStatement("UPDATE users SET last_login = 
             int userId = loggedInUser.getId();
 
 try {
-    Connection con = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
+    Connection con = Database.open();
 
    
     PreparedStatement lastTxStmt = con.prepareStatement(
@@ -360,7 +358,7 @@ loggedInUser.setLastLogin(java.time.LocalDateTime.now().toString());
 
     }
     catch (Exception b) {
-        lblLoginCenterError.setText("Database error: " + b.getMessage());
+        lblLoginCenterError.setText("Database operation failed.");
     }
 
     
@@ -639,7 +637,7 @@ if (!email.contains("@") || !email.contains(".")) {
     return;
 }
   try{
-Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb","root","");
+Connection conn = Database.open();
   PreparedStatement st = conn.prepareStatement(CHECK_USERNAME);
   st.setString(1, username);
   ResultSet checkUsernameResult = st.executeQuery();
@@ -651,13 +649,13 @@ Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb
   }
   }  
 catch(Exception ex){
-      Alert alert = new Alert(AlertType.ERROR,"DB ERROR :"+ex.toString());
+      Alert alert = new Alert(AlertType.ERROR,"Database operation failed.");
       alert.show();
       }
   
   
   try{
-Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb","root","");
+Connection conn = Database.open();
   PreparedStatement st = conn.prepareStatement(CHECK_EMAIL);
   st.setString(1,email);
   ResultSet checkEmailResult = st.executeQuery();
@@ -672,19 +670,19 @@ Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb
   
   }  
 catch(Exception ex){
-      Alert alert = new Alert(AlertType.ERROR,"DB ERROR :"+ex.toString());
+      Alert alert = new Alert(AlertType.ERROR,"Database operation failed.");
       alert.show();
       }
     
   try {
-    Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
+    Connection conn = Database.open();
 
     PreparedStatement St = conn.prepareStatement(INSERT_USER);
     St.setString(1, first);
     St.setString(2, last);
     St.setString(3, email);
     St.setString(4, username);
-    St.setString(5, password); 
+    St.setString(5, PasswordSecurity.hash(password)); 
     St.setString(6, country);
 
      St.executeUpdate();
@@ -700,7 +698,7 @@ pswSignUpPasswordConfirmation.clear();
   }
   
   catch (SQLException ex) {
-    Alert alert = new Alert(Alert.AlertType.ERROR, "DB INSERT ERROR: " + ex.getMessage());
+    Alert alert = new Alert(Alert.AlertType.ERROR, "Account creation failed.");
     alert.show();
 }
    
@@ -874,7 +872,7 @@ btnRedeemPoints.setOnAction(e->{
         double newBalance = loggedInUser.getBalance() + 1.0;
 
         try {
-            Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
+            Connection conn = Database.open();
             PreparedStatement stmt = conn.prepareStatement("UPDATE users SET points = ?, balance = ? WHERE id = ?");
             stmt.setInt(1, newPoints);
             stmt.setDouble(2, newBalance);
@@ -1153,61 +1151,18 @@ Deposit_Scene.getStylesheets().add(getClass().getResource("/styles/style.css").t
 
 
 btnDeposit.setOnAction(e -> {
-    String input = txtDepositAmmount.getText().trim();
-
-    if (input.isEmpty()) {
-       Alert alert = new Alert(AlertType.ERROR, "Please enter an amount.");
-       alert.show();
-       return;
-    }
-
-    double amount;
     try {
-        amount = Double.parseDouble(input);
-        if (amount <= 0) {
-         Alert alert = new Alert(AlertType.ERROR, "Amount must be greater than zero.");
-         alert.show();
-         return;
-        }
-    } catch (NumberFormatException ex) {
-       Alert alert = new Alert(AlertType.ERROR, "Invalid number format");
-       alert.show();
-        return;
-    }
-
-    try {
-        Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
-
-        double newBalance = loggedInUser.getBalance() + amount;
-        PreparedStatement updateUser = conn.prepareStatement("UPDATE users SET balance = ?, points = points + ? WHERE id = ?");
-        int pointsEarned = (int)(amount / 10); 
-        updateUser.setDouble(1, newBalance);
-        updateUser.setInt(2, pointsEarned);
-        updateUser.setInt(3, loggedInUser.getId());
-        updateUser.executeUpdate();
-
-       
-        loggedInUser.setBalance(newBalance);
-        loggedInUser.setPoints(loggedInUser.getPoints() + pointsEarned);
-
-        
-        PreparedStatement insertTransaction = conn.prepareStatement(
-            "INSERT INTO transactions (user_id, amount, type, time) VALUES (?, ?, 'deposit', NOW())");
-        insertTransaction.setInt(1, loggedInUser.getId());
-        insertTransaction.setDouble(2, amount);
-        insertTransaction.executeUpdate();
-
-        lblDepositBalanceDisplay.setText(String.format("%.2f", newBalance)+" JOD");
-
-        Alert alert = new Alert(AlertType.INFORMATION, "Deposit successful!");
-    alert.setTitle("Success");
-alert.setHeaderText(null);
-        alert.show();
+        BankingService.Balance result = BankingService.deposit(loggedInUser.getId(), BankingService.parseAmount(txtDepositAmmount.getText()));
+        loggedInUser.setBalance(result.amount().doubleValue());
+        loggedInUser.setPoints(result.points());
+        lblDepositBalanceDisplay.setText(String.format("%.2f", loggedInUser.getBalance()) + " JOD");
+        new Alert(AlertType.INFORMATION, "Deposit successful!").show();
         txtDepositAmmount.clear();
+    } catch (IllegalArgumentException | BankingService.Rejected ex) {
+        new Alert(AlertType.ERROR, ex.getMessage()).show();
     } catch (SQLException ex) {
-        Alert alert = new Alert(AlertType.ERROR, "Database error : "+ex.toString());
-    alert.show();
-     }
+        new Alert(AlertType.ERROR, "Deposit was not completed. Please try again.").show();
+    }
 });
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////User withdraw///////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1326,7 +1281,7 @@ if(userWithdrawLeftLV.getSelectionModel().getSelectedItem().toString().equals("D
 
 double latestBalance = 0.0;
 try {
-    Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
+    Connection conn = Database.open();
     PreparedStatement stmt = conn.prepareStatement("SELECT balance FROM users WHERE id = ?");
     stmt.setInt(1, loggedInUser.getId());
     ResultSet rs = stmt.executeQuery();
@@ -1383,61 +1338,17 @@ Withdraw_Scene.getStylesheets().add(getClass().getResource("/styles/style.css").
 
 
 btnWithdraw.setOnAction(e -> {
-    String input = txtWithdrawAmount.getText().trim();
-
-    if (input.isEmpty()) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, "Please enter an amount.");
-        alert.show();
-        return;
-    }
-
-    double amount;
     try {
-        amount = Double.parseDouble(input);
-        if (amount <= 0) {
-            Alert alert = new Alert(Alert.AlertType.ERROR, "Amount must be greater than zero.");
-            alert.show();
-            return;
-        }
-    } catch (NumberFormatException ex) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, "Invalid number format");
-        alert.show();
-        return;
-    }
-
-    if (amount > loggedInUser.getBalance()) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, "Insufficient balance.");
-        alert.show();
-        return;
-    }
-
-    try {
-        Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
-
-        double newBalance = loggedInUser.getBalance() - amount;
-        PreparedStatement updateUser = conn.prepareStatement("UPDATE users SET balance = ? WHERE id = ?");
-        updateUser.setDouble(1, newBalance);
-        updateUser.setInt(2, loggedInUser.getId());
-        updateUser.executeUpdate();
-
-        loggedInUser.setBalance(newBalance);
-
-        PreparedStatement insertTransaction = conn.prepareStatement(
-            "INSERT INTO transactions (user_id, amount, type, time) VALUES (?, ?, 'withdraw', NOW())");
-        insertTransaction.setInt(1, loggedInUser.getId());
-        insertTransaction.setDouble(2, amount);
-        insertTransaction.executeUpdate();
-
-        lblWithdrawBalanceDisplay.setText(String.format("%.2f", newBalance) + " JOD");
-
-        Alert alert = new Alert(Alert.AlertType.INFORMATION, "Withdrawal successful!");
-        alert.setTitle("Success");
-        alert.setHeaderText(null);
-        alert.show();
+        BankingService.Balance result = BankingService.withdraw(loggedInUser.getId(), BankingService.parseAmount(txtWithdrawAmount.getText()));
+        loggedInUser.setBalance(result.amount().doubleValue());
+        loggedInUser.setPoints(result.points());
+        lblWithdrawBalanceDisplay.setText(String.format("%.2f", loggedInUser.getBalance()) + " JOD");
+        new Alert(AlertType.INFORMATION, "Withdrawal successful!").show();
         txtWithdrawAmount.clear();
+    } catch (IllegalArgumentException | BankingService.Rejected ex) {
+        new Alert(AlertType.ERROR, ex.getMessage()).show();
     } catch (SQLException ex) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, "Database error: " + ex.toString());
-        alert.show();
+        new Alert(AlertType.ERROR, "Withdrawal was not completed. Please try again.").show();
     }
 });
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1565,7 +1476,7 @@ himgViewTransfer.setAlignment(Pos.CENTER);
 
 double latesttBalance = 0.0;
 try {
-    Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
+    Connection conn = Database.open();
     PreparedStatement stmt = conn.prepareStatement("SELECT balance FROM users WHERE id = ?");
     stmt.setInt(1, loggedInUser.getId());
     ResultSet rs = stmt.executeQuery();
@@ -1614,80 +1525,16 @@ Transfer_Scene = new Scene(Transfer_Root, 1100, 600);
 Transfer_Scene.getStylesheets().add(getClass().getResource("/styles/style.css").toExternalForm());
 
 btnTransfer.setOnAction(e -> {
-    String recipientUsername = txtTransferTo.getText().trim();
-    String inputAmount = txtTransferAmount.getText().trim();
-
-    if (recipientUsername.isEmpty() || inputAmount.isEmpty()) {
-        new Alert(Alert.AlertType.ERROR, "Please fill in all fields.").show();
-        return;
-    }
-
-    if (recipientUsername.equals(loggedInUser.getUsername())) {
-        new Alert(Alert.AlertType.ERROR, "You cannot transfer to yourself.").show();
-        return;
-    }
-
-    double amount;
     try {
-        amount = Double.parseDouble(inputAmount);
-        if (amount <= 0) {
-            new Alert(Alert.AlertType.ERROR, "Amount must be greater than 0.").show();
-            return;
-        }
-        if (loggedInUser.getBalance() < amount) {
-            new Alert(Alert.AlertType.ERROR, "Insufficient balance.").show();
-            return;
-        }
-    } catch (NumberFormatException ex) {
-        new Alert(Alert.AlertType.ERROR, "Invalid amount.").show();
-        return;
-    }
-
-    try {
-        Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
-
-        PreparedStatement findRecipient = conn.prepareStatement("SELECT * FROM users WHERE username = ?");
-        findRecipient.setString(1, recipientUsername);
-        ResultSet rs = findRecipient.executeQuery();
-
-        if (!rs.next()) {
-            new Alert(Alert.AlertType.ERROR, "Recipient not found.").show();
-            return;
-        }
-
-        int recipientId = rs.getInt("id");
-        double recipientBalance = rs.getDouble("balance") + amount;
-        double newSenderBalance = loggedInUser.getBalance() - amount;
-
-        
-        PreparedStatement updateSender = conn.prepareStatement("UPDATE users SET balance = ? WHERE id = ?");
-        updateSender.setDouble(1, newSenderBalance);
-        updateSender.setInt(2, loggedInUser.getId());
-        System.out.println(loggedInUser.getId());
-
-        updateSender.executeUpdate();
-
-        
-        PreparedStatement updateRecipient = conn.prepareStatement("UPDATE users SET balance = ? WHERE id = ?");
-        updateRecipient.setDouble(1, recipientBalance);
-        updateRecipient.setInt(2, recipientId);
-        updateRecipient.executeUpdate();
-
-        
-        PreparedStatement insertSenderTxn = conn.prepareStatement(
-            "INSERT INTO transactions (user_id, amount, type, time,target_user_id) VALUES (?, ?, 'transfer', NOW(),?)");
-        insertSenderTxn.setInt(1, loggedInUser.getId());
-        insertSenderTxn.setDouble(2, amount);
-        insertSenderTxn.setDouble(3, recipientId);
-        insertSenderTxn.executeUpdate();
-
-        
-        loggedInUser.setBalance(newSenderBalance);
-        lblTransferBalanceDisplay.setText(String.format("%.2f", newSenderBalance) + " JOD");
-
-        new Alert(Alert.AlertType.INFORMATION, "Transfer successful!").show();
+        BankingService.Balance result = BankingService.transfer(loggedInUser.getId(), txtTransferTo.getText(), BankingService.parseAmount(txtTransferAmount.getText()));
+        loggedInUser.setBalance(result.amount().doubleValue());
+        loggedInUser.setPoints(result.points());
+        lblTransferBalanceDisplay.setText(String.format("%.2f", loggedInUser.getBalance()) + " JOD");
+        new Alert(AlertType.INFORMATION, "Transfer successful!").show();
+    } catch (IllegalArgumentException | BankingService.Rejected ex) {
+        new Alert(AlertType.ERROR, ex.getMessage()).show();
     } catch (SQLException ex) {
-        new Alert(Alert.AlertType.ERROR, "Database error: " + ex).show();
+        new Alert(AlertType.ERROR, "Transfer was not completed. Please try again.").show();
     }
 });
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -2019,7 +1866,7 @@ primaryStage.setScene(welcomeScene);
     
     public void insertFeedbackIntoDB(String username, String message) {
     try {
-        Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
+        Connection conn = Database.open();
     String sql = "INSERT INTO feedback (username, message) VALUES (?, ?)";
 PreparedStatement stmt = conn.prepareStatement(sql);
         stmt.setString(1, username);
@@ -2060,7 +1907,7 @@ public void showDeleteAccountDialog(String username, Stage primaryStage) {
     public boolean deleteAccountFromDB(String username) {
     String query = "DELETE FROM users WHERE username = ?";
     try  {
-    Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
+    Connection conn = Database.open();
    PreparedStatement stmt = conn.prepareStatement(query);
         stmt.setString(1, username);
         int rows = stmt.executeUpdate();
@@ -2137,7 +1984,7 @@ private List<User> fetchUsersFromDB() {
     String sql = "SELECT id, first_name, last_name, username, email, balance, points FROM users WHERE role = 'user'";
 
     try {
-    Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
+    Connection conn = Database.open();
   PreparedStatement stmt = conn.prepareStatement(sql); 
         ResultSet rs = stmt.executeQuery(); 
         while (rs.next()) {
@@ -2164,7 +2011,7 @@ private void deleteUser(User user) {
     String sql = "DELETE FROM users WHERE id = ?";
 
     try{ 
-    Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
+    Connection conn = Database.open();
         PreparedStatement stmt = conn.prepareStatement(sql); 
         stmt.setInt(1, user.getId());
         stmt.executeUpdate();
@@ -2203,7 +2050,7 @@ private void showTransactionsTable() {
     String query = "SELECT id, user_id, type, amount, target_user_id, time FROM transactions";
 
     try {
-        Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
+        Connection conn = Database.open();
         PreparedStatement ps = conn.prepareStatement(query); 
     
          ResultSet rs = ps.executeQuery();
@@ -2253,7 +2100,7 @@ private void showFeedbacksTable() {
     ObservableList<Feedback> feedbacks = FXCollections.observableArrayList();
     try {
     String query = "SELECT id, username, message, submitted_at FROM feedback";    
-    Connection conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/qmmdb", "root", "");
+    Connection conn = Database.open();
         PreparedStatement ps = conn.prepareStatement(query); 
     
          Statement stmt = conn.createStatement();

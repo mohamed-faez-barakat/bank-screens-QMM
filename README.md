@@ -61,7 +61,7 @@ You can also import `qmmdb.sql` through phpMyAdmin.
 2. Install MySQL or MariaDB and import `qmmdb.sql`.
 3. Open the folder `QMM+DB/QMM+DB/QMM/QMM/` as an existing NetBeans project.
 4. Add MySQL Connector/J to the project's `lib/` folder and ensure it is available on the project classpath.
-5. Configure a dedicated, least-privilege database account for the local demo before running. Keep credentials outside source control.
+5. Configure a non-root database account and set environment variables `QMM_DB_URL` (e.g. `jdbc:mysql://localhost:3306/qmmdb`), `QMM_DB_USER`, and `QMM_DB_PASSWORD`. The app refuses missing credentials or root. Existing demo accounts retain their IDs, balances and records: the first successful exact-password login upgrades the old credential to a salted PBKDF2 hash in place. Legacy passwords that resemble the reserved hash prefix require a trusted reset. Before upgrading an existing database, back it up and test a copy with a dedicated non-root database account; no automatic migration of live data is performed by GitHub Actions.
 6. Build and run the project from NetBeans.
 
 ## Important security note
@@ -73,3 +73,7 @@ This repository is intended as a portfolio/demo project. Do not use it with real
 - `QMM+DB/QMM+DB/QMM/QMM/src/` — Java source, images, and styles
 - `QMM+DB/QMM+DB/QMM/QMM/nbproject/` — NetBeans project metadata
 - `qmmdb.sql` — schema-only database setup
+
+### Password and amount regression test
+
+From the repository root, compile the `PasswordSecurity.java` and `security-tests/PasswordSecurityTest.java` files with `javac -d build ...`, then run `java -cp build qmm.PasswordSecurityTest`. The test does not require a live database. GitHub Actions also tests actual JavaFX login and dashboard, MariaDB transaction atomicity, concurrent withdrawals, and legacy password upgrades against a disposable database. Production deployment and comprehensive role authorization remain unverified.
