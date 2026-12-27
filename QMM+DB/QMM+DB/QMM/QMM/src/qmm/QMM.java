@@ -251,7 +251,7 @@ String country = cmbCountry.getSelectionModel().getSelectedItem().toString();
         st.setString(2, country);
         ResultSet rs = st.executeQuery();
 
-        if (rs.next() && PasswordSecurity.verify(password, rs.getString("password"))) {
+        if (rs.next() && PasswordSecurity.verifyAndUpgrade(conn, rs.getInt("id"), password, rs.getString("password"))) {
             loggedInUser = new User(
         rs.getInt("id"),
         rs.getString("first_name"),

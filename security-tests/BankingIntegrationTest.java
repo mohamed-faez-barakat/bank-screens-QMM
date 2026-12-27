@@ -22,9 +22,34 @@ public class BankingIntegrationTest {
     static void reject(Work w) throws Exception {
         try{w.run();throw new AssertionError("Unexpected success");}catch(BankingService.Rejected expected){}
     }
+    static String storedPassword(int id) throws SQLException {
+        try(Connection c=Database.open(); PreparedStatement s=c.prepareStatement("SELECT password FROM users WHERE id=?")){
+            s.setInt(1,id);try(ResultSet r=s.executeQuery()){check(r.next(),"Missing legacy account");return r.getString(1);}
+        }
+    }
+    static void checkLegacyAuthentication(int id) throws SQLException {
+        try(Connection c=Database.open()) {
+            String stored=storedPassword(id);
+            check(!PasswordSecurity.verifyAndUpgrade(c,id,"wrong-fixture-password",stored),"Wrong legacy password accepted");
+            check(!PasswordSecurity.verifyAndUpgrade(c,id,FIXTURE_PASSWORD.toUpperCase(java.util.Locale.ROOT),stored),"Legacy password was not case sensitive");
+            check(storedPassword(id).equals(stored),"Wrong login changed password");
+            check(PasswordSecurity.verifyAndUpgrade(c,id,FIXTURE_PASSWORD,stored),"Legacy credential failed");
+            String hash=storedPassword(id);
+            check(!hash.equals(stored)&&PasswordSecurity.verify(FIXTURE_PASSWORD,hash),"Legacy credential not upgraded");
+            check(PasswordSecurity.verifyAndUpgrade(c,id,FIXTURE_PASSWORD,hash),"Existing hashed login failed");
+            check(!PasswordSecurity.verifyAndUpgrade(c,id,hash,hash),"Hash accepted as password");
+            check(!PasswordSecurity.verifyAndUpgrade(c,id,FIXTURE_PASSWORD,stored),"Stale legacy value overwrote migrated password");
+            balance(id,"100");
+        }
+    }
     public static void main(String[] args) throws Exception {
         check("true".equals(System.getenv("QMM_TEST_DATABASE")),"Disposable-test flag required");
         int a=create("fixture_alice","100"),b=create("fixture_bob","50");
+        // Simulate a pre-existing demo account without removing or recreating it.
+        try (Connection c = Database.open(); PreparedStatement s = c.prepareStatement("UPDATE users SET password=? WHERE id=?")) {
+            s.setString(1, FIXTURE_PASSWORD); s.setInt(2,a); check(s.executeUpdate()==1,"Legacy fixture missing");
+        }
+        checkLegacyAuthentication(a);
         BankingService.deposit(a,money("10.125"));balance(a,"110.125");
         BankingService.withdraw(a,money("5.125"));balance(a,"105");
         BankingService.transfer(a,"fixture_bob",money("15"));balance(a,"90");balance(b,"65");
@@ -46,6 +71,10 @@ public class BankingIntegrationTest {
             check(one.get(30,TimeUnit.SECONDS)!=two.get(30,TimeUnit.SECONDS),"Expected exactly one withdrawal");
             balance(a,"30");balance(b,"65");
         }finally{pool.shutdownNow();}
-        System.out.println("PASS: database transaction consistency, rollback and concurrent withdrawals");
+        // Leave a legacy fixture for the separate, actual JavaFX login regression.
+        try (Connection c=Database.open();PreparedStatement s=c.prepareStatement("UPDATE users SET password=? WHERE id=?")) {
+            s.setString(1,FIXTURE_PASSWORD);s.setInt(2,a);check(s.executeUpdate()==1,"UI fixture missing");
+        }
+        System.out.println("PASS: legacy credential upgrade, database transaction consistency, rollback and concurrent withdrawals");
     }
 }
