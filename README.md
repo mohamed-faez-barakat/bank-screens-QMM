@@ -9,6 +9,18 @@ QMM is a JavaFX desktop banking-system interface connected to a MySQL-compatible
 - The source includes user registration, login, deposit, withdrawal, transfers, transaction history, feedback and administration screens.
 - [Database schema](qmmdb.sql) and [application source](QMM%2BDB/QMM%2BDB/QMM/QMM/src/qmm/) are available for review.
 
+## Screenshots
+
+Actual JavaFX application screens from the proposed security-hardening branch, rendered during the passing [GitHub Actions run](https://github.com/mohamed-faez-barakat/bank-screens-QMM/actions/runs/52125130578) using an isolated database and fictional data.
+
+### Login
+
+![QMM login](screenshots/qmm-login.png)
+
+### Dashboard
+
+![QMM dashboard](screenshots/qmm-dashboard.png)
+
 ## Development and testing checklist
 
 Use a disposable local database and fictional users only. Verify registration/login, invalid authentication, transaction balances, withdrawal limits, transfer consistency and feedback submission. Never use production credentials or real bank account information.
