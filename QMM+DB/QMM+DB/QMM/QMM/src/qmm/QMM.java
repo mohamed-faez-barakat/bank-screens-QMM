@@ -1151,61 +1151,18 @@ Deposit_Scene.getStylesheets().add(getClass().getResource("/styles/style.css").t
 
 
 btnDeposit.setOnAction(e -> {
-    String input = txtDepositAmmount.getText().trim();
-
-    if (input.isEmpty()) {
-       Alert alert = new Alert(AlertType.ERROR, "Please enter an amount.");
-       alert.show();
-       return;
-    }
-
-    double amount;
     try {
-        amount = Double.parseDouble(input);
-        if (!PasswordSecurity.validAmount(amount)) {
-         Alert alert = new Alert(AlertType.ERROR, "Amount must be greater than zero.");
-         alert.show();
-         return;
-        }
-    } catch (NumberFormatException ex) {
-       Alert alert = new Alert(AlertType.ERROR, "Invalid number format");
-       alert.show();
-        return;
-    }
-
-    try {
-        Connection conn = Database.open();
-
-        double newBalance = loggedInUser.getBalance() + amount;
-        PreparedStatement updateUser = conn.prepareStatement("UPDATE users SET balance = ?, points = points + ? WHERE id = ?");
-        int pointsEarned = (int)(amount / 10); 
-        updateUser.setDouble(1, newBalance);
-        updateUser.setInt(2, pointsEarned);
-        updateUser.setInt(3, loggedInUser.getId());
-        updateUser.executeUpdate();
-
-       
-        loggedInUser.setBalance(newBalance);
-        loggedInUser.setPoints(loggedInUser.getPoints() + pointsEarned);
-
-        
-        PreparedStatement insertTransaction = conn.prepareStatement(
-            "INSERT INTO transactions (user_id, amount, type, time) VALUES (?, ?, 'deposit', NOW())");
-        insertTransaction.setInt(1, loggedInUser.getId());
-        insertTransaction.setDouble(2, amount);
-        insertTransaction.executeUpdate();
-
-        lblDepositBalanceDisplay.setText(String.format("%.2f", newBalance)+" JOD");
-
-        Alert alert = new Alert(AlertType.INFORMATION, "Deposit successful!");
-    alert.setTitle("Success");
-alert.setHeaderText(null);
-        alert.show();
+        BankingService.Balance result = BankingService.deposit(loggedInUser.getId(), BankingService.parseAmount(txtDepositAmmount.getText()));
+        loggedInUser.setBalance(result.amount().doubleValue());
+        loggedInUser.setPoints(result.points());
+        lblDepositBalanceDisplay.setText(String.format("%.2f", loggedInUser.getBalance()) + " JOD");
+        new Alert(AlertType.INFORMATION, "Deposit successful!").show();
         txtDepositAmmount.clear();
+    } catch (IllegalArgumentException | BankingService.Rejected ex) {
+        new Alert(AlertType.ERROR, ex.getMessage()).show();
     } catch (SQLException ex) {
-        Alert alert = new Alert(AlertType.ERROR, "Database error : "+ex.toString());
-    alert.show();
-     }
+        new Alert(AlertType.ERROR, "Deposit was not completed. Please try again.").show();
+    }
 });
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////User withdraw///////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1381,61 +1338,17 @@ Withdraw_Scene.getStylesheets().add(getClass().getResource("/styles/style.css").
 
 
 btnWithdraw.setOnAction(e -> {
-    String input = txtWithdrawAmount.getText().trim();
-
-    if (input.isEmpty()) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, "Please enter an amount.");
-        alert.show();
-        return;
-    }
-
-    double amount;
     try {
-        amount = Double.parseDouble(input);
-        if (!PasswordSecurity.validAmount(amount)) {
-            Alert alert = new Alert(Alert.AlertType.ERROR, "Amount must be greater than zero.");
-            alert.show();
-            return;
-        }
-    } catch (NumberFormatException ex) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, "Invalid number format");
-        alert.show();
-        return;
-    }
-
-    if (amount > loggedInUser.getBalance()) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, "Insufficient balance.");
-        alert.show();
-        return;
-    }
-
-    try {
-        Connection conn = Database.open();
-
-        double newBalance = loggedInUser.getBalance() - amount;
-        PreparedStatement updateUser = conn.prepareStatement("UPDATE users SET balance = ? WHERE id = ?");
-        updateUser.setDouble(1, newBalance);
-        updateUser.setInt(2, loggedInUser.getId());
-        updateUser.executeUpdate();
-
-        loggedInUser.setBalance(newBalance);
-
-        PreparedStatement insertTransaction = conn.prepareStatement(
-            "INSERT INTO transactions (user_id, amount, type, time) VALUES (?, ?, 'withdraw', NOW())");
-        insertTransaction.setInt(1, loggedInUser.getId());
-        insertTransaction.setDouble(2, amount);
-        insertTransaction.executeUpdate();
-
-        lblWithdrawBalanceDisplay.setText(String.format("%.2f", newBalance) + " JOD");
-
-        Alert alert = new Alert(Alert.AlertType.INFORMATION, "Withdrawal successful!");
-        alert.setTitle("Success");
-        alert.setHeaderText(null);
-        alert.show();
+        BankingService.Balance result = BankingService.withdraw(loggedInUser.getId(), BankingService.parseAmount(txtWithdrawAmount.getText()));
+        loggedInUser.setBalance(result.amount().doubleValue());
+        loggedInUser.setPoints(result.points());
+        lblWithdrawBalanceDisplay.setText(String.format("%.2f", loggedInUser.getBalance()) + " JOD");
+        new Alert(AlertType.INFORMATION, "Withdrawal successful!").show();
         txtWithdrawAmount.clear();
+    } catch (IllegalArgumentException | BankingService.Rejected ex) {
+        new Alert(AlertType.ERROR, ex.getMessage()).show();
     } catch (SQLException ex) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, "Database error: " + ex.toString());
-        alert.show();
+        new Alert(AlertType.ERROR, "Withdrawal was not completed. Please try again.").show();
     }
 });
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1612,80 +1525,16 @@ Transfer_Scene = new Scene(Transfer_Root, 1100, 600);
 Transfer_Scene.getStylesheets().add(getClass().getResource("/styles/style.css").toExternalForm());
 
 btnTransfer.setOnAction(e -> {
-    String recipientUsername = txtTransferTo.getText().trim();
-    String inputAmount = txtTransferAmount.getText().trim();
-
-    if (recipientUsername.isEmpty() || inputAmount.isEmpty()) {
-        new Alert(Alert.AlertType.ERROR, "Please fill in all fields.").show();
-        return;
-    }
-
-    if (recipientUsername.equals(loggedInUser.getUsername())) {
-        new Alert(Alert.AlertType.ERROR, "You cannot transfer to yourself.").show();
-        return;
-    }
-
-    double amount;
     try {
-        amount = Double.parseDouble(inputAmount);
-        if (!PasswordSecurity.validAmount(amount)) {
-            new Alert(Alert.AlertType.ERROR, "Amount must be greater than 0.").show();
-            return;
-        }
-        if (loggedInUser.getBalance() < amount) {
-            new Alert(Alert.AlertType.ERROR, "Insufficient balance.").show();
-            return;
-        }
-    } catch (NumberFormatException ex) {
-        new Alert(Alert.AlertType.ERROR, "Invalid amount.").show();
-        return;
-    }
-
-    try {
-        Connection conn = Database.open();
-
-        PreparedStatement findRecipient = conn.prepareStatement("SELECT * FROM users WHERE username = ?");
-        findRecipient.setString(1, recipientUsername);
-        ResultSet rs = findRecipient.executeQuery();
-
-        if (!rs.next()) {
-            new Alert(Alert.AlertType.ERROR, "Recipient not found.").show();
-            return;
-        }
-
-        int recipientId = rs.getInt("id");
-        double recipientBalance = rs.getDouble("balance") + amount;
-        double newSenderBalance = loggedInUser.getBalance() - amount;
-
-        
-        PreparedStatement updateSender = conn.prepareStatement("UPDATE users SET balance = ? WHERE id = ?");
-        updateSender.setDouble(1, newSenderBalance);
-        updateSender.setInt(2, loggedInUser.getId());
-        System.out.println(loggedInUser.getId());
-
-        updateSender.executeUpdate();
-
-        
-        PreparedStatement updateRecipient = conn.prepareStatement("UPDATE users SET balance = ? WHERE id = ?");
-        updateRecipient.setDouble(1, recipientBalance);
-        updateRecipient.setInt(2, recipientId);
-        updateRecipient.executeUpdate();
-
-        
-        PreparedStatement insertSenderTxn = conn.prepareStatement(
-            "INSERT INTO transactions (user_id, amount, type, time,target_user_id) VALUES (?, ?, 'transfer', NOW(),?)");
-        insertSenderTxn.setInt(1, loggedInUser.getId());
-        insertSenderTxn.setDouble(2, amount);
-        insertSenderTxn.setDouble(3, recipientId);
-        insertSenderTxn.executeUpdate();
-
-        
-        loggedInUser.setBalance(newSenderBalance);
-        lblTransferBalanceDisplay.setText(String.format("%.2f", newSenderBalance) + " JOD");
-
-        new Alert(Alert.AlertType.INFORMATION, "Transfer successful!").show();
+        BankingService.Balance result = BankingService.transfer(loggedInUser.getId(), txtTransferTo.getText(), BankingService.parseAmount(txtTransferAmount.getText()));
+        loggedInUser.setBalance(result.amount().doubleValue());
+        loggedInUser.setPoints(result.points());
+        lblTransferBalanceDisplay.setText(String.format("%.2f", loggedInUser.getBalance()) + " JOD");
+        new Alert(AlertType.INFORMATION, "Transfer successful!").show();
+    } catch (IllegalArgumentException | BankingService.Rejected ex) {
+        new Alert(AlertType.ERROR, ex.getMessage()).show();
     } catch (SQLException ex) {
-        new Alert(Alert.AlertType.ERROR, "Database error: " + ex).show();
+        new Alert(AlertType.ERROR, "Transfer was not completed. Please try again.").show();
     }
 });
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

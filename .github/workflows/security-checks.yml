@@ -1,0 +1,51 @@
+name: QMM isolated security checks
+on:
+  push:
+    branches: ['security/portfolio-hardening', 'main']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  demo-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: disposable-root-password
+          MARIADB_DATABASE: qmmdb
+          MARIADB_USER: qmm_demo
+          MARIADB_PASSWORD: disposable-demo-password
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      QMM_DB_URL: jdbc:mariadb://127.0.0.1:3306/qmmdb
+      QMM_DB_USER: qmm_demo
+      QMM_DB_PASSWORD: disposable-demo-password
+      QMM_TEST_DATABASE: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sudo apt-get update && sudo apt-get install -y openjfx libmariadb-java mariadb-client xvfb xauth
+      - name: Initialize isolated schema
+        run: MYSQL_PWD="$QMM_DB_PASSWORD" mariadb -h 127.0.0.1 -u "$QMM_DB_USER" qmmdb < qmmdb.sql
+      - name: Compile source and tests
+        run: |
+          src='QMM+DB/QMM+DB/QMM/QMM/src'
+          mkdir -p build/classes
+          javac --module-path /usr/share/openjfx/lib --add-modules javafx.controls,javafx.swing -cp /usr/share/java/mariadb-java-client.jar -d build/classes "$src"/qmm/*.java security-tests/*.java
+          cp -r "$src"/images "$src"/styles build/classes/
+      - run: java -cp build/classes qmm.PasswordSecurityTest && java -cp build/classes qmm.BankingAmountTest
+      - run: java -cp build/classes:/usr/share/java/mariadb-java-client.jar qmm.BankingIntegrationTest
+      - run: timeout 90s xvfb-run -a java --module-path /usr/share/openjfx/lib --add-modules javafx.controls,javafx.swing -cp build/classes:/usr/share/java/mariadb-java-client.jar qmm.FxSmokeTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qmm-real-screenshots
+          path: test-screenshots/*.png
+          if-no-files-found: error
